@@ -3,6 +3,10 @@
 from pathlib import PurePath
 from subprocess import CompletedProcess
 
+from rich.console import Console
+from rich.table import Table, Column
+from rich.text import Text
+
 from boxtools.data.Color import ShellColor as Color
 import collections.abc
 
@@ -21,6 +25,7 @@ class LogLevel:
 class LogDisplay:
     def __init__(self, app_log_level: int = LogLevel.SILENT, box_file_path: PurePath = None):
         self.app_log_level = app_log_level
+        self._console = Console(highlight=False, markup=False)
         if box_file_path is not None:
             self.box_file_path = box_file_path
         else:
@@ -29,59 +34,46 @@ class LogDisplay:
 
     def show_log(self, value, log_level: int = LogLevel.SILENT):
         if log_level <= self.app_log_level:
-            print(value, flush=True)
+            self._console.print(value, end='\n')
 
     def show_array(self, value: list, log_level: int = LogLevel.SILENT):
-        separator = ' | '
-        if log_level <= self.app_log_level:
-            from os import get_terminal_size
-            try:
-                t_size = get_terminal_size().columns
-            except OSError as oe:
-                self.show_debug_color_log(f'show_array - Error (using 200 as default value) :: \n{oe}')
-                t_size = 200
-            # calculate min-widths on all columns
-            column_widths: list[int] = []
-            for idx, row in enumerate(value):
-                if isinstance(row, list):
-                    for v in range(0, len(row)):
-                        str_len: int = len(row[v])
-                        if len(column_widths) <= v:
-                            column_widths.append(str_len)
-                        elif column_widths[v] < str_len:
-                            column_widths[v] = str_len
+        if log_level > self.app_log_level:
+            return
 
-            # Fix last column size so that it doesn't exceed terminal size
-            separators_space = (len(column_widths) - 1) * len(separator)
-            c_tot_space = sum(column_widths) + separators_space
-            if c_tot_space > t_size:
-                column_widths[-1] = column_widths[-1] - (c_tot_space - t_size)
+        # Determine column count from first list row, or treat as single-column
+        first_row = next((r for r in value if isinstance(r, list)), None)
+        nb_cols = len(first_row) if first_row is not None else 1
 
-            # show result accordingly
+        if nb_cols <= 1:
+            # Single-column fallback — just print each row
             for idx, row in enumerate(value):
-                if isinstance(row, list):
-                    row_str = row[0].ljust(column_widths[0])
-                    last_col_offset = 0
-                    for col in range(1, len(row)):
-                        # evaluate last column offset
-                        last_col_offset = len(row_str) + separators_space
-                        row_str += separator + row[col].ljust(column_widths[col])
-                    if len(row_str) > t_size:
-                        # Result is too long for terminal: split last column content on multiple lines
-                        rows = [row_str[i:i + t_size] for i in range(0, len(row_str), t_size)]
-                        print(rows[0], flush=True)
-                        for r in rows[1:]:
-                            print(' ' * last_col_offset + r, flush=True)
-                    else:
-                        print(row_str, flush=True)
-                    if idx == 0:
-                        print('-' * t_size, flush=True)
-                # single column result - basically not an array
-                else:
-                    if idx == 0:
-                        print(row, flush=True)
-                        print('-' * t_size, flush=True)
-                    print(row, flush=True)
+                self._console.print(str(row), end='\n')
+                if idx == 0:
+                    self._console.rule()
+            return
+
+        table = Table(
+            *[Column(header='', no_wrap=False) for _ in range(nb_cols)],
+            show_header=True,
+            show_edge=False,
+            pad_edge=False,
+            box=None,
+            highlight=False,
+        )
+
+        for idx, row in enumerate(value):
+            if not isinstance(row, list):
+                continue
+            if idx == 0:
+                # First row is the header
+                table.columns[0].header = row[0]
+                for c in range(1, len(row)):
+                    if c < len(table.columns):
+                        table.columns[c].header = row[c]
+            else:
+                table.add_row(*[str(cell) for cell in row])
+
+        self._console.print(table)
 
     def show_info_log(self, value):
         self.show_log(value, LogLevel.INFO)
@@ -91,7 +83,9 @@ class LogDisplay:
 
     def show_color_log(self, color, value, level=LogLevel.SILENT, color_end=Color.END):
         if int(level) <= self.app_log_level:
-            print(color + value + color_end, flush=True)
+            # Wrap with the raw ANSI codes Rich passes through via Text.from_ansi
+            text = Text.from_ansi(color + str(value) + color_end)
+            self._console.print(text)
 
     def show_info_color_log(self, value):
         self.show_color_log(Color.C_BG_BLUE_TXT + Color.C_PALE_WHITE_TXT + Color.EFFECT_ITALIC, value, LogLevel.INFO)
@@ -163,7 +157,7 @@ def i_gear_msg(message: str):
     return f'⚙️️ {message}'
 
 def print_str_array(str_lst: list[str] = None, a_str_lst: list[list[str]] = None, file_path: str = None,
-                    logger: LogDisplay = None):
+                    logger: 'LogDisplay' = None):
     if str_lst is None:
         str_lst = []
     if a_str_lst is None:
