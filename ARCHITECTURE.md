@@ -55,11 +55,13 @@ Central abstraction for all console output. Everything in the library that needs
 | Class / function | Purpose |
 |---|---|
 | `LogLevel` | Constants: `SILENT=1`, `INFO=2`, `DEBUG=3` |
-| `LogDisplay` | Stateful logger; holds `app_log_level`. All `show_*` methods gate on this level. |
-| `LogDisplay.show_array()` | Terminal-width-aware tabular output with auto column padding |
+| `LogDisplay` | Stateful logger; holds `app_log_level` and a `rich.Console` instance. All `show_*` methods gate on this level. |
+| `LogDisplay.show_array()` | Renders multi-column list data as a Rich `Table` (header row + data rows); single-column falls back to plain `console.print` |
+| `LogDisplay.show_color_log()` | Passes raw ANSI codes through via `Text.from_ansi` so Rich does not strip them |
 | `LogDisplay.get_log_display()` | Factory — reads `LOG_LEVEL` from `app.ini` and returns a configured instance |
 | `i_*_msg()` helpers | Emoji-prefixed message formatters (info, error, warn, success, loading, gear) |
 | `print_str_array()` | Dual-mode output: writes a formatted table to a file **and/or** renders it to a logger |
+| `object_to_2d_list()` | Converts any object's `__dict__` to a 2-D `[[key, value], …]` list suitable for `show_array` |
 
 **Log level lookup flow:**
 
@@ -293,6 +295,7 @@ boxtools
 ├── gitpython       ← data/sync/GitPythonCoreTools
 ├── tinydb          ← data/access/MyTinyDB
 ├── sqlparse        ← data/parser/SqlParser
+├── rich            ← Logs.py (Console, Table, Text)
 ├── pyperclip       ← data/util/clipboardUtils, SqlParser/XmlParser memory_format
 ├── pandas          ← data/util/dateUtils (date_range, DateOffset)
 ├── python-dateutil ← data/util/dateUtils (relativedelta)
@@ -327,11 +330,13 @@ All INI writes go through `ConfigurationChangeDto` which accumulates `PropertyDt
 
 ## Testing
 
-A single test file exists: `tests/test_MathUtils.py` (covers `mathUtils`). The rest of the library is untested at the unit level as of the current state of the repository.
+A single test file exists: `tests/test_MathUtils.py` (covers `mathUtils`). `tests/test_Logs.py` was added alongside the Rich refactor and covers `LogDisplay.show_array`, `show_color_log`, and `show_log`. The rest of the library is untested at the unit level.
 
 ---
 
 ## Potential Improvements
+
+See [INTEGRATIONS.md](INTEGRATIONS.md) for a dedicated list of third-party libraries worth adopting to simplify existing code and reduce dependency weight.
 
 ### Logging
 
