@@ -168,7 +168,7 @@ Executes shell commands and captures output. Three execution modes:
 
 Line-level file mutation utilities. All mutators follow the pattern: read all lines → modify list → write back.
 
-Key operations: `update_file` (regex/substring replace), `add_line`, `add_line_before_text`, `append_to_line`, `prepend_to_line_by_text`, `remove_lines_by_content`, `find_lines_by_text`, `get_line_by_yml_hierarchy` (YAML hierarchy walk), `t2s` / `dt2s` (tabs-to-spaces conversion via system `expand`+`sponge`).
+Key operations: `update_file` (regex/substring replace), `add_line`, `add_line_before_text`, `append_to_line`, `prepend_to_line_by_text`, `remove_lines_by_content`, `find_lines_by_text`, `t2s` / `dt2s` (tabs-to-spaces conversion via system `expand`+`sponge`). YAML operations: `get_yml_value(file, hierarchy)`, `set_yml_value(file, hierarchy, value)` — structured read/write via `ruamel.yaml`, preserving comments and formatting. `get_line_by_yml_hierarchy` is deprecated in favour of these.
 
 #### `data/swapper/javaTools.py`
 
@@ -297,9 +297,8 @@ boxtools
 ├── sqlparse        ← data/parser/SqlParser
 ├── rich            ← Logs.py (Console, Table, Text)
 ├── pyperclip       ← data/util/clipboardUtils, SqlParser/XmlParser memory_format
-├── pandas          ← data/util/dateUtils (date_range, DateOffset)
-├── python-dateutil ← data/util/dateUtils (relativedelta)
-├── numpy           ← transitive (pandas)
+├── arrow           ← data/util/dateUtils
+├── ruamel.yaml     ← data/swapper/fileContentSwapper (get_yml_value, set_yml_value)
 ├── line-profiler   ← profiling.py (dev tool only)
 ├── pexpect         ← data/fetcher/DataFetcher.fetch_chained_data
 └── stdlib only     ← everything else
@@ -330,13 +329,33 @@ All INI writes go through `ConfigurationChangeDto` which accumulates `PropertyDt
 
 ## Testing
 
-A single test file exists: `tests/test_MathUtils.py` (covers `mathUtils`). `tests/test_Logs.py` was added alongside the Rich refactor and covers `LogDisplay.show_array`, `show_color_log`, and `show_log`. The rest of the library is untested at the unit level.
+A single test file exists: `tests/test_MathUtils.py` (covers `mathUtils`). `tests/test_Logs.py` was added alongside the Rich refactor and covers `LogDisplay.show_array`, `show_color_log`, and `show_log`. `tests/test_DateUtils.py` (29 tests, 100% coverage) and `tests/test_Logable.py` (11 tests, 81% coverage) were added alongside the arrow migration. The rest of the library is untested at the unit level.
 
 ---
 
 ## Potential Improvements
 
 See [INTEGRATIONS.md](INTEGRATIONS.md) for a dedicated list of third-party libraries worth adopting to simplify existing code and reduce dependency weight.
+
+### Priority overview
+
+| Severity | Item |
+|---|---|
+| 🔴 High | [`profiling.py` auto-executes on import](docs/issues/issue-profiling-auto-executes.md) — any consumer that imports the package runs profiling code |
+| 🟡 Medium | [`LogDisplay` singleton in `common.py`](#logging) — hard to override in tests or multi-Box setups |
+| 🟡 Medium | [Two separate exception hierarchies](#exception-handling) — `ToolboxException` and `LibException` have no clear boundary |
+| 🟡 Medium | [`IniEditor` swallows `ParseException` silently](#ui) — fallback description is never shown |
+| 🟡 Medium | [`DataFetcher` hard-coded domain constants](#data-layer) — Vault/kubectl defaults are not parameters |
+| 🟡 Medium | [Test coverage sparse](#testing) — `iniParser`, `GitService`, `Settings` uncovered |
+| 🟢 Low | [`Settings` re-reads INI on every call](#configuration) — no caching |
+| 🟢 Low | [`common.py` shims undocumented deprecation](#logging) — no migration path |
+| 🟢 Low | [`PackLayout.show_input_feature` dead code](#ui) — `is_checkbox` set but never used |
+| 🟢 Low | [`JavaTools` module placement](#data-layer) — belongs in its own `codegen/` sub-package as it grows |
+| 🟢 Low | [No CI configuration](#testing) — GitHub Actions workflow missing |
+| 🟢 Low | [Empty `description` in `pyproject.toml`](#packaging) |
+| 🟢 Low | [Add structured logging backend](#logging) — optional `logging.Logger` alongside `LogDisplay` |
+
+---
 
 ### Logging
 
@@ -346,23 +365,11 @@ See [INTEGRATIONS.md](INTEGRATIONS.md) for a dedicated list of third-party libra
 
 ### Configuration
 
-- **`ConfigurationChangeDto` has a class-level mutable default** (`properties = []` at class scope in `ConfigurationChangeDto.py`). This is a Python footgun: the list is shared across all instances. It should be `self.properties = []` in `__init__`.
 - **`Settings` re-reads the INI file on every getter call** (no caching). For scripts that read many settings at startup, a single `get_settings()` call and local variable access would be faster and cleaner.
-
-### File Access
-
-- **`get_box_root_path()` will loop forever** if the caller is not under a directory named `src`. The `path.name is None` guard will never trigger (a `PurePath` name is always a string). Add an explicit check against reaching the filesystem root.
-- **Open file handles are left unclosed** in several `fileContentSwapper.py` functions (`add_to_file`, `replace_in_file`, etc.). These should use `with open(...) as f:` blocks.
-- **`fileAccess.write_to_file` does not close the file** on the happy path. Replace with a context manager.
-
-### TinyDB
-
-- **`MyTinyDB.get_db_file_path()` is abstract but not decorated** with `@abstractmethod` and the class does not inherit from `ABC`. Subclasses that forget to override it will get a silent `None` back, corrupting the TinyDB path. Use `abc.ABC` + `@abstractmethod`.
 
 ### Exception Handling
 
 - **Two separate hierarchies** (`ToolboxException` in `Error.py` and `LibException`/`ParseException` in `Exceptions.py`) exist without a clear boundary. Consolidating them under a single root (e.g., `BoxToolsException`) would simplify `except` clauses in consumer code.
-- **`InputException` and `CoreException`** define a `message` attribute but do not call `super().__init__(message)`, so the standard `str(e)` and `repr(e)` paths produce empty output. Pass `message` to `super().__init__`.
 
 ### Data Layer
 
@@ -376,7 +383,7 @@ See [INTEGRATIONS.md](INTEGRATIONS.md) for a dedicated list of third-party libra
 
 ### Testing
 
-- **Only `mathUtils` has tests.** High-value targets for coverage: `iniParser` (file I/O with tmp files), `fileContentSwapper` (mutation correctness), `GitService` (mock GitPython), `Settings` (integration with `iniParser`).
+- **Coverage is still sparse.** High-value targets for coverage: `iniParser` (file I/O with tmp files), `fileContentSwapper` mutation functions (`update_file`, `add_line`, etc. — YAML functions are already covered), `GitService` (mock GitPython), `Settings` (integration with `iniParser`).
 - **No CI configuration** is present in the repository. Adding a `pyproject.toml` `[tool.pytest.ini_options]` block and a GitHub Actions workflow would close this gap.
 
 ### Packaging

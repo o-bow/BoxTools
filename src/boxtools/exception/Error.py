@@ -17,6 +17,7 @@ class InputException(ToolboxException):
     """
 
     def __init__(self, expression, message: str):
+        super().__init__(f"{expression}: {message}")
         self.expression = expression
         self.message = message
 
@@ -30,6 +31,7 @@ class GitException(ToolboxException):
     """
 
     def __init__(self, log, message: str):
+        super().__init__(message)
         self.log = log
         self.message = message
 
@@ -43,6 +45,7 @@ class CoreException(Exception):
     """
 
     def __init__(self, message: str, error: Type[Exception]):
+        super().__init__(message)
         self.message = message
         self.error = error
 
@@ -56,4 +59,5 @@ class UnreachableException(Exception):
     """
 
     def __init__(self, message: str):
+        super().__init__(message)
         self.message = message

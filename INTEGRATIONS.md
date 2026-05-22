@@ -13,28 +13,23 @@ Everything in `input.py` (`ask_for_choice`, `ask_for_yes_no`, `ask_for_value`, t
 Renders cleanly alongside Rich since it uses `prompt_toolkit` under the hood.
 
 - https://github.com/tmbo/questionary
+- [Implementation plan](docs/todo/migration-questionary.md)
 
 ---
 
 ## `pydantic-settings` — Typed configuration
 
-**Replaces:** `data/parser/iniParser.py`, `data/util/Settings.py`, `data/dto/PropertyDto.py`, `data/dto/ConfigurationChangeDto.py`
+~~**Replaces:** `data/parser/iniParser.py`, `data/util/Settings.py`, `data/dto/PropertyDto.py`, `data/dto/ConfigurationChangeDto.py`~~
 
-The `Settings` + `iniParser` combo does a lot of manual typed-getter work (`get_string_setting`, `get_bool_setting`, etc.). Pydantic-settings handles INI files, environment variables, and dotfiles with a single typed model class, with field validation at load time. This would flatten four modules into one and eliminate the `ConfigurationChangeDto` shared mutable default bug by design.
-
-- https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+**Dropped.** Each consuming Box defines its own INI structure, so there is no single config shape to model. The write path must stay on `configparser` regardless. The `ConfigurationChangeDto` shared mutable default bug — the main concrete fix this would have delivered — was resolved directly with a one-line change.
 
 ---
 
 ## `pydantic` — Data transfer objects
 
-**Replaces:** `data/dto/PropertyDto.py`, `data/dto/FieldDto.py`, `data/dto/HelpEntry.py`, `data/dto/ConfigurationChangeDto.py`
+~~**Replaces:** `data/dto/PropertyDto.py`, `data/dto/FieldDto.py`, `data/dto/HelpEntry.py`, `data/dto/ConfigurationChangeDto.py`~~
 
-The DTO classes are plain unvalidated data classes. Replacing them with `pydantic.BaseModel` gives field validation, type coercion, and a clean `model_dump()` / `model_validate()` interface. The class-level mutable default bug in `ConfigurationChangeDto` cannot occur with Pydantic models.
-
-Note: if `pydantic-settings` is adopted, `pydantic` comes along as a dependency at no extra cost.
-
-- https://docs.pydantic.dev/
+**Dropped.** The DTOs are constructed internally by library code, not from untrusted input, so runtime validation adds no real safety. `HelpEntry` has behaviour that works against the `BaseModel` pattern. The `Printable` mixin already covers `__repr__`. Pydantic earns its keep at system boundaries (API responses, user-submitted data) — none of these DTOs sit there.
 
 ---
 
@@ -45,16 +40,15 @@ Note: if `pydantic-settings` is adopted, `pydantic` comes along as a dependency 
 `dateUtils.py` pulls in five heavy dependencies just for date arithmetic (ranges, formatting, timezone conversion, relative deltas). Arrow covers everything that module does as a single lightweight library with no numpy baggage. The dependency weight reduction is significant.
 
 - https://arrow.readthedocs.io/
+- [Implementation plan](docs/done/migration-arrow.md) ✓
 
 ---
 
 ## `plumbum` — Shell / subprocess
 
-**Replaces:** `pexpect` in `data/fetcher/DataFetcher.py`; simplifies `subprocess.run` usage throughout
+~~**Replaces:** `pexpect` in `data/fetcher/DataFetcher.py`~~
 
-`DataFetcher` mixes `subprocess.run` and `pexpect.spawn` for different execution modes. Plumbum provides a single clean API for both — command piping, output capture, and interactive sessions — and would remove `pexpect` as a separate dependency.
-
-- https://plumbum.readthedocs.io/
+**Dropped.** `fetch_chained_data` is a niche interactive-shell pattern that may be used with remote commands (`kubectl exec`) where `plumbum.local.session()` doesn't apply. `fetch_data` works correctly as-is and swapping it would change exception types for no gain. `pexpect` is lightweight and imported lazily — not worth replacing.
 
 ---
 
@@ -65,6 +59,7 @@ Note: if `pydantic-settings` is adopted, `pydantic` comes along as a dependency 
 The glob helpers are manual recursive walks. Pathspec handles `.gitignore`-style patterns cleanly and pairs well with the existing `pathlib` usage throughout the library.
 
 - https://github.com/cpburnz/python-pathspec
+- [Implementation plan](docs/todo/migration-pathspec.md)
 
 ---
 
@@ -75,6 +70,7 @@ The glob helpers are manual recursive walks. Pathspec handles `.gitignore`-style
 The current YAML hierarchy walk is a brittle line-by-line string scan that assumes 2-space indents. Ruamel parses YAML into a round-trip-safe structure that preserves comments and formatting on write, which is exactly what a file mutation layer needs.
 
 - https://yaml.readthedocs.io/en/latest/
+- [Implementation plan](docs/done/migration-ruamel.md) ✓
 
 ---
 

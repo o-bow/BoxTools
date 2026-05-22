@@ -61,33 +61,27 @@ def insert_before_eof(file_path: str, lines_from_bottom: int, lines_to_insert: l
 
 
 def write_to_file(file_path, content, mode: str = "w"):
-    file_content = open(file_path, mode, encoding="utf-8")
-    file_content.writelines(content)
-    file_content.close()
+    with open(file_path, mode, encoding="utf-8") as f:
+        f.writelines(content)
 
 
 def append_to_file(file_path, content):
     if file_path is not None and file_exists(file_path):
-        file_content = open(file_path, 'a', encoding="utf-8")
-        file_content.writelines('\n' + content)
-        file_content.close()
+        with open(file_path, 'a', encoding="utf-8") as f:
+            f.writelines('\n' + content)
 
 
 def cleanup_file(file_path: str):
     create_if_not_exists(PurePath(file_path))
-    f = open(file_path, 'r+')
-    f.truncate(0) # need '0' when using r+
-    f.seek(0)
-    f.close()
+    with open(file_path, 'r+') as f:
+        f.truncate(0) # need '0' when using r+
+        f.seek(0)
 
 
 def cleanup_and_write_file(file_path: str, text: str):
     create_if_not_exists(PurePath(file_path))
-    f = open(file_path, "a") # Create a blank file
-    f.seek(0)  # sets  point at the beginning of the file
-    f.truncate()  # Clear previous content
-    f.write(text) # Write file
-    f.close() # Close file
+    with open(file_path, "w") as f:
+        f.write(text)
 
 
 def get_file_as_str(file_path: PurePath):
@@ -150,9 +144,10 @@ def get_src_path() -> PurePath:
 def get_box_root_path() -> PurePath:
     path: PurePath = PurePath(get_caller_path())
     while path.name != 'src':
-        path = path.parent
-        if path.name is None:
+        parent = path.parent
+        if parent == path:
             raise ParseException('Box path can\'t be determined: your box implementation project MUST contain an src folder at root level')
+        path = parent
     # root > src
     return path.joinpath('..')
 

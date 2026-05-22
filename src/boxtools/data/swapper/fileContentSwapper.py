@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
+import warnings
 from pathlib import PurePath
 
 import boxtools.env.environment
+from ruamel.yaml import YAML
 from boxtools.Logs import LogDisplay
 from boxtools.exception.Exceptions import ParseException
 from boxtools.data.util.Settings import Settings
@@ -39,66 +41,89 @@ def remove_lines_by_content(file_path: str, texts: list[str]):
 
 
 def add_to_file(file_path: str, list_of_lines):
-    file_content = open(file_path, "a")
-    file_content.writelines(list_of_lines)
-    file_content.close()
+    with open(file_path, "a") as f:
+        f.writelines(list_of_lines)
 
 def replace_in_file(file_path: str, list_of_lines):
-    file_content = open(file_path, "w")
-    file_content.writelines(list_of_lines)
-    file_content.close()
+    with open(file_path, "w") as f:
+        f.writelines(list_of_lines)
 
 
 # hierarchy_array: ['toto', 'tata', 'titi'] for
 # toto:
 #   tata:
 #     titi: someValue
-# Notes:
-# - MUST be full hierarchy (aka first item must have a 0 space indent.
-# - MUST be a correctly indented yml file (2 spaces indent added per level)
 def get_line_by_yml_hierarchy(file_path, hierarchy_array):
-    # Open file
+    warnings.warn(
+        "get_line_by_yml_hierarchy is deprecated and will be removed in a future version. "
+        "Use get_yml_value / set_yml_value instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     with open(file_path, "r") as file_content:
-        # list all Lines for an update
         list_of_lines = file_content.readlines()
-        # Find wanted line(s)
         match_lvl = None
         for line_number, line in enumerate(list_of_lines):
             no_match_lvl = match_lvl is None
             matcher = 0 if no_match_lvl else match_lvl + 1
             leading_spaces = len(line) - len(line.lstrip())
             if (no_match_lvl is False) & (leading_spaces < matcher * 2):
-                # reset progress if we went up by one lvl
                 match_lvl = None
                 matcher = 0
-            # Look for next hierarchy level
             matching_string = ' ' * (matcher * 2) + hierarchy_array[matcher]
             if line.startswith(matching_string):
                 match_lvl = matcher
                 if len(hierarchy_array) == match_lvl + 1:
                     return line_number
-    # Close file
-    file_content.close()
     return None
 
 
+def _load_yaml(file_path):
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    with open(file_path, 'r') as f:
+        return yaml, yaml.load(f)
+
+
+def get_yml_value(file_path: str, hierarchy: list[str]):
+    """Return the value at the given key hierarchy, or None if not found."""
+    _, data = _load_yaml(file_path)
+    node = data
+    for key in hierarchy:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def set_yml_value(file_path: str, hierarchy: list[str], value) -> None:
+    """Set the value at the given key hierarchy, preserving all formatting and comments."""
+    yaml, data = _load_yaml(file_path)
+    node = data
+    for key in hierarchy[:-1]:
+        node = node[key]
+    node[hierarchy[-1]] = value
+    with open(file_path, 'w') as f:
+        yaml.dump(data, f)
+
+
 def update_line(file_path, line_number, value):
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     list_of_lines[line_number] = value + "\n"
     replace_in_file(file_path, list_of_lines)
 
 def add_line(file_path, line_number, value, no_duplicate: bool = False):
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     if no_duplicate and value in list_of_lines[line_number]:
         return
     list_of_lines.insert(line_number, value + new_line())
     replace_in_file(file_path, list_of_lines)
 
 def add_line_before_text(file_path, matched_text: str, value: str, no_duplicate: bool = False):
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     line_numbers: list[int] = _find_text_in_lines(lines=list_of_lines, text=matched_text)
     for line_number in line_numbers:
         line: str = list_of_lines[line_number]
@@ -109,18 +134,18 @@ def add_line_before_text(file_path, matched_text: str, value: str, no_duplicate:
 
 
 def append_to_line(file_path, line_number, value, no_duplicate: bool = False):
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
-    line: str = list_of_lines[line_number]
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
+    line: str = list_of_lines[line_number].rstrip('\n')
     if no_duplicate and line.endswith(value):
         return
-    list_of_lines[line_number] += value
+    list_of_lines[line_number] = line + value + '\n'
     replace_in_file(file_path, list_of_lines)
 
 
 def prepend_to_lines(file_path, line_numbers: list[int], value: str, no_duplicate: bool = False):
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     for line_number in line_numbers:
         line: str = list_of_lines[line_number]
         if not no_duplicate or not line.startswith(value):
@@ -138,8 +163,8 @@ def prepend_to_line_by_text(file_path, matched_text: str, value, no_duplicate: b
     :param match_cnt: if set and > 0, will only process the match with cnt = match_cnt
     :return:
     """
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     line_numbers: list[int] = _find_text_in_lines(lines=list_of_lines, text=matched_text, stop_on_first=(match_cnt ==-1))
     cnt: int = 0
     for line_number in line_numbers:
@@ -166,8 +191,8 @@ def _find_text_in_lines(lines: list[str], text: str, stop_on_first: bool = True)
 
 
 def find_lines_by_text(file_path, text: str, stop_on_first: bool = False) -> list[int]:
-    file_content = open(file_path, "r")
-    list_of_lines = file_content.readlines()
+    with open(file_path, "r") as f:
+        list_of_lines = f.readlines()
     return _find_text_in_lines(lines=list_of_lines,
                                text=text,
                                stop_on_first=stop_on_first)

@@ -1,6 +1,6 @@
 [project]
 name = "boxtools"
-version = "0.3.0"
+version = "0.3.5"
 description = ""
 authors = [
     {name = "obow",email = "olivier.bourlon.pro@gmail.com"}
@@ -18,7 +18,8 @@ dependencies = [
     "pexpect (>=4.9.0,<5.0.0)",
     "tinydb (>=4.8.2,<5.0.0)",
     "rich (>=13.0.0,<14.0.0)",
-    "arrow (>=1.4.0,<2.0.0)"
+    "arrow (>=1.4.0,<2.0.0)",
+    "ruamel-yaml (>=0.19.1,<0.20.0)"
 ]
 
 [tool.poetry]
