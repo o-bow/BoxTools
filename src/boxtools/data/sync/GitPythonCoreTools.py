@@ -163,7 +163,7 @@ class GitService(GitPythonCoreTools):
             self.logger.info(git_log)
 
 
-    def git_switch_process(self, branch_name='develop'):
+    def git_switch_process(self, branch_name='develop', do_apply_configuration=True):
         self.logger.debug(' ••• git_switch_process: Start ••• ')
         self.logger.info(' ••• Branch to Switch to: ' + branch_name)
         self.logger.info(' ')
@@ -198,7 +198,8 @@ class GitService(GitPythonCoreTools):
             self.handle_git_error(e)
 
         # 4 - Re-apply local configurations
-        self.apply_configuration()
+        if do_apply_configuration:
+            self.apply_configuration()
 
         self.logger.info(' ••• Active local branch is now ' + origin_name + '/' + branch_name + ' and is clean.')
         self.logger.debug(' ••• git_switch_process: End ••• ')
