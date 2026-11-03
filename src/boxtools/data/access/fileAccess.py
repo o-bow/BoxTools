@@ -142,11 +142,16 @@ def get_src_path() -> PurePath:
 
 
 def get_box_root_path() -> PurePath:
-    path: PurePath = PurePath(get_caller_path())
+    # Source-tree layout: walk up until we find a directory named 'src', then
+    # return its parent (the project root). Installed-wheel layout has no 'src'
+    # ancestor (ctebox.py lives inside site-packages); in that case fall back to
+    # the caller's directory — that's where __tmp__/ and pythonBox/ live.
+    caller: PurePath = PurePath(get_caller_path())
+    path: PurePath = caller
     while path.name != 'src':
         parent = path.parent
         if parent == path:
-            raise ParseException('Box path can\'t be determined: your box implementation project MUST contain an src folder at root level')
+            return caller.parent
         path = parent
     # root > src
     return path.joinpath('..')
