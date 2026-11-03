@@ -6,7 +6,6 @@ from pathlib import PurePath
 from unittest.mock import patch
 
 from boxtools.data.access.fileAccess import get_box_root_path
-from boxtools.exception.Exceptions import ParseException
 
 
 def _mock_caller(path: str):
@@ -35,17 +34,18 @@ class TestGetBoxRootPath:
         assert Path(result).resolve() == tmp_path.resolve()
 
     def test_raises_when_no_src_in_path(self, tmp_path):
-        # directory tree with no 'src' segment at all
+        # No 'src' ancestor — fallback returns caller.parent (the script's directory)
         deep = tmp_path / "a" / "b" / "c"
         deep.mkdir(parents=True)
         script = deep / "main.py"
         script.touch()
         with _mock_caller(str(script)):
-            with pytest.raises(ParseException):
-                get_box_root_path()
+            result = get_box_root_path()
+        from pathlib import Path
+        assert Path(result).resolve() == deep.resolve()
 
     def test_does_not_hang_at_filesystem_root(self):
-        # simulate a path that starts below root with no 'src' anywhere
+        # No 'src' ancestor — fallback returns caller.parent, not an infinite loop
         with _mock_caller("/no_src_here/script.py"):
-            with pytest.raises(ParseException):
-                get_box_root_path()
+            result = get_box_root_path()
+        assert str(result) == "/no_src_here"

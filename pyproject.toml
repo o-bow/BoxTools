@@ -1,6 +1,6 @@
 [project]
 name = "boxtools"
-version = "0.3.6"
+version = "0.3.7"
 description = ""
 authors = [
     {name = "obow",email = "olivier.bourlon.pro@gmail.com"}
