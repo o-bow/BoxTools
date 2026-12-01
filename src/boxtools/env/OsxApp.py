@@ -1,7 +1,21 @@
+import glob
 import subprocess
 import textwrap
 from pathlib import Path
 from typing import Optional
+
+
+def has_intellij() -> bool:
+    """Return True if any IntelliJ IDEA bundle is installed (Ultimate or Community Edition).
+
+    Checks both /Applications and ~/Applications using a wildcard match, since
+    the bundle name varies by edition and version suffix.
+    """
+    patterns = [
+        "/Applications/IntelliJ IDEA*.app",
+        str(Path.home() / "Applications" / "IntelliJ IDEA*.app"),
+    ]
+    return any(glob.glob(p) for p in patterns)
 
 
 class OsxApp:
